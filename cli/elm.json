@@ -1,11 +1,11 @@
 {
   "type": "application",
   "source-directories": ["src", "../src"],
-  "elm-version": "0.19.1",
+  "elm-version": "0.19.3",
   "dependencies": {
     "direct": {
       "dillonkearns/elm-cli-options-parser": "5.0.1",
-      "dillonkearns/elm-pages": "12.2.1",
+      "dillonkearns/elm-pages": "12.4.0",
       "elm/bytes": "1.0.8",
       "elm/core": "1.0.5",
       "elm/json": "1.1.4",
@@ -16,7 +16,7 @@
       "json-tools/json-schema": "1.0.2",
       "json-tools/json-value": "1.0.1",
       "mdgriffith/elm-codegen": "6.0.3",
-      "miniBill/elm-fast-dict": "1.2.6",
+      "miniBill/elm-fast-dict": "1.2.7",
       "miniBill/elm-parser-error-extra": "1.0.1",
       "miniBill/elm-yaml": "1.0.0",
       "pithub/elm-parser-bug-workaround": "1.0.0",

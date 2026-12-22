@@ -4,7 +4,7 @@
         "src",
         "../generated"
     ],
-    "elm-version": "0.19.1",
+    "elm-version": "0.19.3",
     "dependencies": {
         "direct": {
             "cachix/elm-uuid": "2.0.0",

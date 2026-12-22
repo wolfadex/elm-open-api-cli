@@ -7,7 +7,7 @@ pkgs.mkShell {
     pkgs.elmPackages.elm-format
     pkgs.elmPackages.elm-test-rs
     pkgs.elmPackages.elm-review
-    pkgs.nodejs_20
+    pkgs.nodejs_26
     pkgs.git
     pkgs.bash
     pkgs.bun

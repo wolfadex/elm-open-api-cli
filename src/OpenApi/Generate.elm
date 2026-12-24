@@ -1471,7 +1471,15 @@ replacedUrl server authInfo pathUrl params =
                                             repl config
                                 )
 
-                    replacedQueryParams : List Elm.Expression
+                    segmentsWithTrailingSlash : List Elm.Expression
+                segmentsWithTrailingSlash =
+                    if String.length pathUrl > 1 && String.endsWith "/" pathUrl then
+                        replacedSegments ++ [ Elm.string "" ]
+
+                    else
+                        replacedSegments
+
+                replacedQueryParams : List Elm.Expression
                     replacedQueryParams =
                         List.map (\arg -> arg config) queryParams
 
@@ -1489,13 +1497,13 @@ replacedUrl server authInfo pathUrl params =
                 in
                 case server of
                     SingleServer "" ->
-                        Gen.Url.Builder.call_.absolute (Elm.list replacedSegments) allQueryParams
+                        Gen.Url.Builder.call_.absolute (Elm.list segmentsWithTrailingSlash) allQueryParams
 
                     SingleServer s ->
-                        Gen.Url.Builder.call_.crossOrigin (Elm.string (stripTrailingSlash s)) (Elm.list replacedSegments) allQueryParams
+                        Gen.Url.Builder.call_.crossOrigin (Elm.string (stripTrailingSlash s)) (Elm.list segmentsWithTrailingSlash) allQueryParams
 
                     MultipleServers _ ->
-                        Gen.Url.Builder.call_.crossOrigin (Elm.get "server" config) (Elm.list replacedSegments) allQueryParams
+                        Gen.Url.Builder.call_.crossOrigin (Elm.get "server" config) (Elm.list segmentsWithTrailingSlash) allQueryParams
     in
     params
         |> CliMonad.combineMap

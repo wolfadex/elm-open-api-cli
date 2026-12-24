@@ -1,4 +1,4 @@
-module Test.OpenApi.Generate exposing (fuzzInputName, fuzzTitle, issue48, noEnumSort, pathLevelParams, pr267, uuidArrayParam)
+module Test.OpenApi.Generate exposing (fuzzInputName, fuzzTitle, issue48, issue154, noEnumSort, pathLevelParams, pr267, uuidArrayParam)
 
 import Ansi.Color
 import CliMonad
@@ -891,6 +891,89 @@ pathLevelParams =
                                             ++ ": "
                                             ++ moduleNames modules
                                         )
+
+
+issue154 : Test
+issue154 =
+    Test.test "Trailing slash in a spec path is preserved" <|
+        \() ->
+            let
+                oasString : String
+                oasString =
+                    String.Multiline.here """
+                    openapi: "3.1.0"
+                    info:
+                      title: "Trailing Slash Test"
+                      version: "1.0.0"
+                    servers:
+                      - url: https://e.com
+                    paths:
+                      "/a/":
+                        get:
+                          operationId: getAWithTrailingSlash
+                          responses:
+                            "200":
+                              description: OK
+                      "/a":
+                        get:
+                          operationId: getA
+                          responses:
+                            "200":
+                              description: OK
+                      "/":
+                        get:
+                          operationId: getRoot
+                          responses:
+                            "200":
+                              description: OK
+                    """
+            in
+            case
+                oasString
+                    |> Yaml.Decode.fromString yamlToJsonValueDecoder
+                    |> Result.mapError Debug.toString
+                    |> Result.andThen
+                        (\json ->
+                            json
+                                |> Json.Decode.decodeValue OpenApi.decode
+                                |> Result.mapError Debug.toString
+                        )
+            of
+                Err e ->
+                    Expect.fail e
+
+                Ok oas ->
+                    case
+                        OpenApi.Generate.files
+                            { namespace = [ "Output" ]
+                            , generateTodos = False
+                            , effectTypes = [ OpenApi.Config.ElmHttpCmd ]
+                            , server = OpenApi.Config.Default
+                            , formats = OpenApi.Config.defaultFormats
+                            , warnOnMissingEnums = True
+                            , keepGoing = False
+                            , noEnumSort = False
+                            , decodeComplete = False
+                            }
+                            oas
+                    of
+                        Err e ->
+                            Expect.fail ("Error in generation: " ++ Debug.toString e)
+
+                        Ok { modules } ->
+                            let
+                                contents : String
+                                contents =
+                                    modules
+                                        |> List.map fileToString
+                                        |> String.join "\n"
+                            in
+                            Expect.all
+                                [ \_ -> expectContains "[ \"a\", \"\" ]" contents
+                                , \_ -> expectContains "[ \"a\" ]" contents
+                                , \_ -> expectContains "url = \"https://e.com\"" contents
+                                ]
+                                ()
 
 
 yamlToJsonValueDecoder : Yaml.Decode.Decoder Json.Encode.Value

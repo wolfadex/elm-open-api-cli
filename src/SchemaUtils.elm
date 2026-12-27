@@ -168,6 +168,49 @@ subSchemaToProperties seen sch =
 
 schemaToType : List (Common.RefTo Common.Schema) -> Json.Schema.Definitions.Schema -> CliMonad { type_ : Common.Type, documentation : Maybe String }
 schemaToType seen schema =
+    schemaToTypeWithoutNullableFlag seen schema
+        |> (if hasUntypedNullableFlag schema then
+                CliMonad.map toNullable
+
+            else
+                identity
+           )
+
+
+toNullable : { type_ : Common.Type, documentation : Maybe String } -> { type_ : Common.Type, documentation : Maybe String }
+toNullable ({ type_, documentation } as t) =
+    case type_ of
+        Common.Nullable _ ->
+            t
+
+        _ ->
+            { type_ = Common.Nullable type_
+            , documentation = documentation
+            }
+
+
+{-| Does the schema have `nullable: true` but no `type`?
+
+`OpenApi.decode` only turns `nullable: true` into a `NullableType` when the schema also has a `type`.
+That leaves out `{ nullable: true, allOf: [ { $ref: ... } ] }`, the usual way of making a reference nullable in OpenAPI 3.0,
+and `{ $ref: ..., nullable: true }`, so for those we have to look at the raw schema.
+
+-}
+hasUntypedNullableFlag : Json.Schema.Definitions.Schema -> Bool
+hasUntypedNullableFlag schema =
+    case schema of
+        Json.Schema.Definitions.ObjectSchema subSchema ->
+            (subSchema.type_ == Json.Schema.Definitions.AnyType)
+                && (Json.Decode.decodeValue (Json.Decode.field "nullable" Json.Decode.bool) subSchema.source
+                        |> Result.withDefault False
+                   )
+
+        Json.Schema.Definitions.BooleanSchema _ ->
+            False
+
+
+schemaToTypeWithoutNullableFlag : List (Common.RefTo Common.Schema) -> Json.Schema.Definitions.Schema -> CliMonad { type_ : Common.Type, documentation : Maybe String }
+schemaToTypeWithoutNullableFlag seen schema =
     case schema of
         Json.Schema.Definitions.BooleanSchema _ ->
             CliMonad.todoWithDefault { type_ = Common.Value, documentation = Nothing } "Boolean schema"
@@ -176,17 +219,7 @@ schemaToType seen schema =
             let
                 nullable : CliMonad { type_ : Common.Type, documentation : Maybe String } -> CliMonad { type_ : Common.Type, documentation : Maybe String }
                 nullable =
-                    CliMonad.map
-                        (\({ type_, documentation } as t) ->
-                            case type_ of
-                                Common.Nullable _ ->
-                                    t
-
-                                _ ->
-                                    { type_ = Common.Nullable type_
-                                    , documentation = documentation
-                                    }
-                        )
+                    CliMonad.map toNullable
 
                 enumType : NonEmpty String -> CliMonad { type_ : Common.Type, documentation : Maybe String }
                 enumType decodedEnums =

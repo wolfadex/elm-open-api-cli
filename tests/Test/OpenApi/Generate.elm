@@ -1,4 +1,4 @@
-module Test.OpenApi.Generate exposing (fuzzInputName, fuzzTitle, issue48, noEnumSort, pathLevelParams, pr267, uuidArrayParam)
+module Test.OpenApi.Generate exposing (fuzzInputName, fuzzTitle, issue48, noEnumSort, nullableRef, pathLevelParams, pr267, uuidArrayParam)
 
 import Ansi.Color
 import CliMonad
@@ -891,6 +891,141 @@ pathLevelParams =
                                             ++ ": "
                                             ++ moduleNames modules
                                         )
+
+
+{-| Regression test for <https://github.com/wolfadex/elm-open-api-cli/issues/321>
+-}
+nullableRef : Test
+nullableRef =
+    Test.test "Nullable references stay nullable" <|
+        \() ->
+            let
+                oasString : String
+                oasString =
+                    String.Multiline.here """
+                        openapi: 3.0.3
+                        info:
+                          title: "Nullable ref"
+                          version: 1.0.0
+                        paths:
+                          /thing:
+                            get:
+                              operationId: getThing
+                              responses:
+                                "200":
+                                  description: OK
+                                  content:
+                                    application/json:
+                                      schema:
+                                        $ref: "#/components/schemas/Thing"
+                        components:
+                          schemas:
+                            Upload:
+                              type: object
+                              required:
+                                - url
+                              properties:
+                                url:
+                                  type: string
+                            Thing:
+                              type: object
+                              required:
+                                - id
+                                - note
+                                - upload
+                                - uploadNoAllOf
+                              properties:
+                                id:
+                                  type: string
+                                note:
+                                  type: string
+                                  nullable: true
+                                upload:
+                                  nullable: true
+                                  allOf:
+                                    - $ref: "#/components/schemas/Upload"
+                                uploadNoAllOf:
+                                  $ref: "#/components/schemas/Upload"
+                                  nullable: true
+                    """
+            in
+            case
+                oasString
+                    |> Yaml.Decode.fromString yamlToJsonValueDecoder
+                    |> Result.mapError Debug.toString
+                    |> Result.andThen
+                        (\json ->
+                            json
+                                |> Json.Decode.decodeValue OpenApi.decode
+                                |> Result.mapError Debug.toString
+                        )
+            of
+                Err e ->
+                    Expect.fail e
+
+                Ok oas ->
+                    let
+                        genFiles :
+                            Result
+                                CliMonad.Message
+                                { modules :
+                                    List
+                                        { moduleName : List String
+                                        , declarations : FastDict.Dict String { group : String, declaration : Elm.Declaration }
+                                        }
+                                , warnings : List CliMonad.Message
+                                , requiredPackages : FastSet.Set String
+                                }
+                        genFiles =
+                            OpenApi.Generate.files
+                                { namespace = [ "Output" ]
+                                , generateTodos = False
+                                , effectTypes = [ OpenApi.Config.ElmHttpCmd ]
+                                , server = OpenApi.Config.Default
+                                , formats = OpenApi.Config.defaultFormats
+                                , warnOnMissingEnums = True
+                                , keepGoing = False
+                                , noEnumSort = False
+                                , decodeComplete = False
+                                }
+                                oas
+
+                        moduleAsString :
+                            List String
+                            -> List { moduleName : List String, declarations : FastDict.Dict String { group : String, declaration : Elm.Declaration } }
+                            -> String
+                        moduleAsString name modules =
+                            modules
+                                |> List.filter (\m -> m.moduleName == name)
+                                |> List.head
+                                |> Maybe.map fileToString
+                                |> Maybe.withDefault ""
+                    in
+                    case genFiles of
+                        Err e ->
+                            Expect.fail ("Error in generation: " ++ Debug.toString e)
+
+                        Ok { modules } ->
+                            let
+                                typesFile : String
+                                typesFile =
+                                    moduleAsString [ "Output", "Types" ] modules
+
+                                jsonFile : String
+                                jsonFile =
+                                    moduleAsString [ "Output", "Json" ] modules
+                            in
+                            Expect.all
+                                [ \_ -> expectContains ", upload : OpenApi.Common.Nullable Upload" typesFile
+                                , \_ -> expectContains ", uploadNoAllOf : OpenApi.Common.Nullable Upload" typesFile
+                                , \_ ->
+                                    -- Both `upload` and `uploadNoAllOf` have a `null` branch in the decoder
+                                    expectOccurrenceCount 2 "Json.Decode.map OpenApi.Common.Present decodeUpload" jsonFile
+                                , \_ ->
+                                    -- ... and the encoder unwraps the `Nullable`
+                                    expectOccurrenceCount 2 "encodeUpload value" jsonFile
+                                ]
+                                ()
 
 
 yamlToJsonValueDecoder : Yaml.Decode.Decoder Json.Encode.Value
